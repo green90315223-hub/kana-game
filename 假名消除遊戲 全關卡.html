@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>假名消除遊戲</title>
+<style>
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:"Hiragino Maru Gothic ProN","Noto Sans TC","Noto Sans JP",sans-serif;
+         background:linear-gradient(180deg,#bfe6fb,#fdf3d8); min-height:100vh; color:#1f3a5f; }
+  header { text-align:center; padding:14px 8px 4px; }
+  h1 { margin:0; font-size:26px; }
+  .sub { font-size:14px; opacity:.85; margin-top:2px; }
+  #menu { max-width:440px; margin:18px auto; padding:0 16px; display:flex; flex-direction:column; gap:12px; }
+  .level-btn { font-size:19px; font-weight:700; color:#1f3a5f; background:#fffdf5;
+               border:2px solid #d9c9a3; border-radius:14px; padding:16px; cursor:pointer;
+               box-shadow:2px 3px 0 rgba(120,90,40,.3); text-align:left; }
+  .level-btn small { display:block; font-size:14px; font-weight:400; opacity:.8; margin-top:3px; }
+  #hud { display:none; justify-content:center; gap:14px; font-size:16px; font-weight:700;
+         padding:10px; flex-wrap:wrap; align-items:center; }
+  #hud button { font-size:15px; font-weight:700; border:2px solid #1f3a5f; background:#fff;
+                border-radius:999px; padding:6px 14px; color:#1f3a5f; cursor:pointer; }
+  #board { position:relative; margin:6px auto 20px; display:none; }
+  .tile { position:absolute; background:#fffdf5; border:2px solid #d9c9a3; border-radius:10px;
+          box-shadow:2px 3px 0 rgba(120,90,40,.35); display:flex; align-items:center; justify-content:center;
+          font-weight:700; cursor:pointer; user-select:none; }
+  .tile.kana { color:#1f3a5f; }
+  .tile.roma { color:#c2543a; }
+  .tile.blocked { background:#e9e2d0; color:#9a8f74; cursor:default; }
+  .tile.selected { background:#ffe58a; border-color:#e0a800; transform:translateY(-4px); }
+  .tile.hint { background:#b8f0c0; border-color:#3a9e4f; }
+  #msg { text-align:center; font-size:19px; font-weight:700; min-height:30px; padding-bottom:24px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">假名消除遊戲 🌙</h1>
+  <div class="sub" id="subtitle">選一個關卡開始玩</div>
+</header>
+<div id="menu"></div>
+<div id="hud">
+  <button id="backBtn">← 選單</button>
+  <span>⏱ <span id="time">0:00</span></span>
+  <span>⭐ <span id="score">0</span></span>
+  <span>剩 <span id="left">0</span> 張</span>
+  <button id="hintBtn">提示</button>
+  <button id="shuffleBtn">洗牌</button>
+  <button id="restartBtn">重新開始</button>
+</div>
+<div id="board"></div>
+<div id="msg"></div>
+<script>
+const HIRA25 = [["あ","a"],["い","i"],["う","u"],["え","e"],["お","o"],["か","ka"],["き","ki"],["く","ku"],["け","ke"],["こ","ko"],["さ","sa"],["し","shi"],["す","su"],["せ","se"],["そ","so"],["た","ta"],["ち","chi"],["つ","tsu"],["て","te"],["と","to"],["な","na"],["に","ni"],["ぬ","nu"],["ね","ne"],["の","no"]];
+const KATA25 = [["ア","a"],["イ","i"],["ウ","u"],["エ","e"],["オ","o"],["カ","ka"],["キ","ki"],["ク","ku"],["ケ","ke"],["コ","ko"],["サ","sa"],["シ","shi"],["ス","su"],["セ","se"],["ソ","so"],["タ","ta"],["チ","chi"],["ツ","tsu"],["テ","te"],["ト","to"],["ナ","na"],["ニ","ni"],["ヌ","nu"],["ネ","ne"],["ノ","no"]];
+const HIRA46 = HIRA25.concat([["は","ha"],["ひ","hi"],["ふ","fu"],["へ","he"],["ほ","ho"],["ま","ma"],["み","mi"],["む","mu"],["め","me"],["も","mo"],["や","ya"],["ゆ","yu"],["よ","yo"],["ら","ra"],["り","ri"],["る","ru"],["れ","re"],["ろ","ro"],["わ","wa"],["を","wo"],["ん","n"]]);
+const DAKUTEN = [["が","ga"],["ぎ","gi"],["ぐ","gu"],["げ","ge"],["ご","go"],["ざ","za"],["じ","ji"],["ず","zu"],["ぜ","ze"],["ぞ","zo"],["だ","da"],["ぢ","di"],["づ","du"],["で","de"],["ど","do"],["ば","ba"],["び","bi"],["ぶ","bu"],["べ","be"],["ぼ","bo"],["ぱ","pa"],["ぴ","pi"],["ぷ","pu"],["ぺ","pe"],["ぽ","po"]];
+const MIXED = [["あ","ア"],["い","イ"],["う","ウ"],["え","エ"],["お","オ"],["か","カ"],["き","キ"],["く","ク"],["け","ケ"],["こ","コ"],["さ","サ"],["し","シ"],["す","ス"],["せ","セ"],["そ","ソ"],["た","タ"],["ち","チ"],["つ","ツ"],["て","テ"],["と","ト"],["な","ナ"],["に","ニ"],["ぬ","ヌ"],["ね","ネ"],["の","ノ"],["は","ハ"],["ひ","ヒ"],["ふ","フ"],["へ","ヘ"],["ほ","ホ"],["ま","マ"],["み","ミ"],["む","ム"],["め","メ"],["も","モ"],["や","ヤ"],["ゆ","ユ"],["よ","ヨ"],["ら","ラ"],["り","リ"],["る","ル"],["れ","レ"],["ろ","ロ"],["わ","ワ"],["を","ヲ"],["ん","ン"]];
+const LEVELS = [
+  {name:"關卡 1：平假名 あ行～な行", desc:"25 個平假名配羅馬拼音", pairs:HIRA25, big:false},
+  {name:"片假名 ア行～ナ行", desc:"25 個片假名配羅馬拼音", pairs:KATA25, big:false},
+  {name:"關卡 2：全 46 清音", desc:"46 個平假名配羅馬拼音", pairs:HIRA46, big:true},
+  {name:"關卡 3：濁音・半濁音", desc:"25 個濁音半濁音配羅馬拼音", pairs:DAKUTEN, big:false},
+  {name:"關卡 5：平假名配片假名", desc:"46 組同音配對（あ配ア）", pairs:MIXED, big:true, kanaBoth:true},
+];
+let level=null, COLS=6, ROWS=5;
+let tiles=[], selected=null, score=0, seconds=0, timer=null, playing=false;
+const board=document.getElementById("board"), msg=document.getElementById("msg"),
+      menu=document.getElementById("menu"), hud=document.getElementById("hud");
+
+LEVELS.forEach((lv,i)=>{
+  const b=document.createElement("button");
+  b.className="level-btn";
+  b.innerHTML = lv.name + "<small>" + lv.desc + "</small>";
+  b.onclick=()=>startLevel(i);
+  menu.appendChild(b);
+});
+function layout(){
+  const pos=[];
+  if (level.big){
+    for(let y=0;y<7;y++)for(let x=0;x<8;x++)pos.push({x,y,z:0});
+    for(let y=0;y<6;y++)for(let x=1;x<7;x++)pos.push({x,y,z:1});
+  } else {
+    for(let y=0;y<5;y++)for(let x=0;x<6;x++)pos.push({x,y,z:0});
+    for(let y=0;y<4;y++)for(let x=1;x<6;x++)pos.push({x,y,z:1});
+  }
+  return pos;
+}
+function key(p){return p.x+","+p.y+","+p.z;}
+function isFree(p,present){
+  if(present.has(key({x:p.x,y:p.y,z:p.z+1})))return false;
+  return !present.has(key({x:p.x-1,y:p.y,z:p.z})) || !present.has(key({x:p.x+1,y:p.y,z:p.z}));
+}
+// Simulated-removal assignment guarantees a solvable board.
+function assignPairs(positions, pairs){
+  for(let attempt=0;attempt<500;attempt++){
+    const present=new Set(positions.map(key));
+    const order=pairs.slice().sort(()=>Math.random()-0.5);
+    const out=[]; let ok=true;
+    for(const [a,b] of order){
+      const free=positions.filter(p=>present.has(key(p))&&isFree(p,present));
+      if(free.length<2){ok=false;break;}
+      const i=Math.floor(Math.random()*free.length);
+      let j=Math.floor(Math.random()*(free.length-1)); if(j>=i)j++;
+      const p=free[i],q=free[j];
+      present.delete(key(p)); present.delete(key(q));
+      const flip=Math.random()<0.5;
+      out.push({...p,pair:a,label:flip?a:b,kind:flip?"kana":"roma"});
+      out.push({...q,pair:a,label:flip?b:a,kind:flip?"roma":"kana"});
+    }
+    if(ok) return out;
+  }
+  return null;
+}
+function tileSize(){
+  const w=Math.min(window.innerWidth-16,560);
+  return Math.floor(w/(COLS+0.6));
+}
+function render(){
+  const s=tileSize(), tw=s, th=Math.round(s*1.25);
+  board.style.width=(COLS*tw+14)+"px";
+  board.style.height=(ROWS*th+14)+"px";
+  board.innerHTML="";
+  const present=new Set(tiles.filter(t=>!t.gone).map(key));
+  for(const t of tiles.slice().sort((a,b)=>a.z-b.z||a.y-b.y)){
+    if(t.gone)continue;
+    const el=document.createElement("div");
+    el.className="tile "+t.kind;
+    const free=isFree(t,present);
+    if(!free)el.classList.add("blocked");
+    if(selected===t)el.classList.add("selected");
+    if(t.hint)el.classList.add("hint");
+    el.textContent=t.label;
+    el.style.width=(tw-4)+"px"; el.style.height=(th-4)+"px";
+    el.style.left=(t.x*tw+t.z*7+2)+"px";
+    el.style.top=(t.y*th-t.z*7+7)+"px";
+    el.style.fontSize=((level.kanaBoth||t.kind==="kana")?Math.round(s*0.62):Math.round(s*0.42))+"px";
+    el.style.zIndex=t.z*10+t.y;
+    el.onclick=()=>tap(t,free);
+    board.appendChild(el);
+  }
+  document.getElementById("score").textContent=score;
+  document.getElementById("left").textContent=tiles.filter(t=>!t.gone).length;
+}
+function speak(kana){
+  try{const u=new SpeechSynthesisUtterance(kana);u.lang="ja-JP";u.rate=0.8;
+      speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}
+}
+function tap(t,free){
+  if(!playing||!free||t.gone)return;
+  tiles.forEach(x=>x.hint=false);
+  if(selected===t){selected=null;render();return;}
+  if(!selected){selected=t;render();return;}
+  if(selected.pair===t.pair&&selected.kind!==t.kind){
+    selected.gone=true;t.gone=true;selected=null;score+=100;
+    speak(t.pair);
+    msg.textContent="答對了！🎉";
+    if(tiles.every(x=>x.gone)){
+      playing=false;clearInterval(timer);
+      score+=Math.max(0,600-seconds*2);
+      msg.textContent="全部消完，過關！🏆 用時 "+fmt(seconds)+"，得分 "+score;
+    }
+  }else{
+    score=Math.max(0,score-10);
+    msg.textContent="不對喔，再試一次";
+    selected=t;
+  }
+  render();
+}
+function fmt(s){return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
+function startLevel(i){
+  level=LEVELS[i];
+  COLS=level.big?8:6; ROWS=level.big?7:5;
+  document.getElementById("title").textContent=level.name+" 🌙";
+  document.getElementById("subtitle").textContent=level.desc;
+  menu.style.display="none"; hud.style.display="flex"; board.style.display="block";
+  tiles=assignPairs(layout(),level.pairs);
+  selected=null;score=0;seconds=0;playing=true;msg.textContent="";
+  document.getElementById("time").textContent="0:00";
+  clearInterval(timer);
+  timer=setInterval(()=>{seconds++;document.getElementById("time").textContent=fmt(seconds);},1000);
+  render();
+}
+function backToMenu(){
+  playing=false;clearInterval(timer);
+  document.getElementById("title").textContent="假名消除遊戲 🌙";
+  document.getElementById("subtitle").textContent="選一個關卡開始玩";
+  menu.style.display="flex";hud.style.display="none";board.style.display="none";
+  msg.textContent="";
+}
+document.getElementById("backBtn").onclick=backToMenu;
+document.getElementById("restartBtn").onclick=()=>startLevel(LEVELS.indexOf(level));
+document.getElementById("hintBtn").onclick=()=>{
+  if(!playing)return;
+  const present=new Set(tiles.filter(t=>!t.gone).map(key));
+  const free=tiles.filter(t=>!t.gone&&isFree(t,present));
+  for(const a of free){
+    const b=free.find(x=>x!==a&&x.pair===a.pair&&x.kind!==a.kind);
+    if(b){a.hint=b.hint=true;score=Math.max(0,score-30);render();return;}
+  }
+  msg.textContent="目前沒有可消的配對，請按洗牌";
+};
+document.getElementById("shuffleBtn").onclick=()=>{
+  if(!playing)return;
+  const remain=tiles.filter(t=>!t.gone);
+  const pairNames=[...new Set(remain.map(t=>t.pair))];
+  const pairs=level.pairs.filter(p=>pairNames.includes(p[0]));
+  const fresh=assignPairs(remain.map(t=>({x:t.x,y:t.y,z:t.z})),pairs);
+  if(!fresh){msg.textContent="洗牌失敗，請重新開始";return;}
+  const byKey=new Map(fresh.map(t=>[key(t),t]));
+  remain.forEach(t=>Object.assign(t,byKey.get(key(t))));
+  selected=null;score=Math.max(0,score-50);
+  msg.textContent="已洗牌（−50 分）";render();
+};
+window.onresize=()=>{if(level&&board.style.display!=="none")render();};
+</script>
+</body>
+</html>
